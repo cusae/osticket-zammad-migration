@@ -6,22 +6,32 @@ build-backend = "hatchling.build"
 name = "osticket-zammad-migration"
 description = "Script to migrate tickets from osticket to zammad"
 readme = "README.md"
-license = { text = "NONE" }
+license = { text = "MIT" }
 authors = [{ name = "SSC", email = "ssc@iwr.uni-heidelberg.de" }]
 requires-python = ">=3.10"
 dependencies = [
     "mysql-connector-python",
     "pandas",
     "requests",
-    "urllib3",
     "zammad-py",
     "click",
     "tqdm",
 ]
 version = "1.0.0"
 
+[project.optional-dependencies]
+dev = [
+    "mypy",
+    "types-requests",
+    "types-tqdm",
+]
+
 [project.scripts]
 osticket-zammad-migration = "osticket_zammad_migration.__main__:main"
 
 [tool.ruff.lint.isort]
 force-single-line = true
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true

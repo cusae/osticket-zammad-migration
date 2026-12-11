@@ -1,159 +1,348 @@
-from tqdm import tqdm
-import pandas as pd
-import os
+from __future__ import annotations
+
 import json
 import logging
-from zammad_py import ZammadAPI
-from .nossl import no_ssl_verification
-from pprint import pformat
-from .osticket import get_threads, get_tickets, get_attachments
+from pathlib import Path
+from typing import Any
+
 import mysql.connector
+import pandas as pd
 from mysql.connector.abstracts import MySQLCursorAbstract
+from tqdm import tqdm
+from zammad_py import ZammadAPI
+
+from .config import Config
+from .osticket import get_attachments, get_threads, get_tickets
+from .utils import format_address, make_valid_body_string, map_state, parse_recipients
 
 
-def make_valid_body_string(body: str) -> str:
-    """
-    Zammad gives an error if an empty body is provided for an article, so we return "-" in this case
-    """
-    if len(body) == 0 or body == "\xa0":
-        return "-"
-    else:
-        return body
+class MigrationState:
+    """Persist progress so a failed migration can resume without duplicates."""
+
+    def __init__(self, path: Path, dry_run: bool):
+        self.path = path
+        self.dry_run = dry_run
+        self.tickets: dict[str, dict[str, int]] = {}
+        if not dry_run:
+            self._load()
+
+    def _load(self) -> None:
+        if not self.path.exists():
+            return
+        try:
+            data = json.loads(self.path.read_text())
+        except (OSError, json.JSONDecodeError) as error:
+            raise RuntimeError(f"Cannot read migration state {self.path}") from error
+        tickets = data.get("tickets", {})
+        if not isinstance(tickets, dict):
+            raise RuntimeError(f"Invalid migration state in {self.path}")
+        self.tickets = tickets
+
+    def get(self, ticket_id: int) -> dict[str, int] | None:
+        return self.tickets.get(str(ticket_id))
+
+    def record(
+        self, ticket_id: int, zammad_ticket_id: int, threads_done: int
+    ) -> None:
+        if self.dry_run:
+            return
+        self.tickets[str(ticket_id)] = {
+            "zammad_ticket_id": zammad_ticket_id,
+            "threads_done": threads_done,
+        }
+        self._save()
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_name(self.path.name + ".tmp")
+        temporary.write_text(
+            json.dumps({"tickets": self.tickets}, indent=2, sort_keys=True)
+        )
+        temporary.replace(self.path)
+
+    def clear(self) -> None:
+        if self.dry_run:
+            return
+        self.tickets = {}
+        if self.path.exists():
+            self.path.unlink()
+
+
+def _as_int(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _clean_text(value: Any) -> str:
+    if value is None or pd.isna(value):
+        return ""
+    return str(value).strip()
+
+
+def _timestamp(value: Any) -> str | None:
+    if value is None or pd.isna(value):
+        return None
+    timestamp = pd.Timestamp(value)
+    if timestamp is pd.NaT:
+        return None
+    return timestamp.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _create_client(config: Config) -> ZammadAPI:
+    return ZammadAPI(
+        url=config.zammad_url,
+        username=config.zammad_username,
+        http_token=config.zammad_token,
+    )
 
 
 def _article_from_thread(
     cur: MySQLCursorAbstract,
-    zammad_ticket_id: int,
+    zammad_ticket_id: int | None,
     thread_id: int,
     thread_row: pd.Series,
-) -> dict[str, str | bool | int | list]:
-    """
-    Convert a thread from osticket to a Zammad article
-    """
-    emails = {
-        "from": f"{thread_row['poster']} <{thread_row['address']}>",
-        "to": "",
-        "cc": "",
+) -> dict[str, Any]:
+    """Convert one osTicket thread entry to a Zammad article."""
+    entry_type = _clean_text(thread_row.get("type"))
+    staff_id = _as_int(thread_row.get("staff_id"))
+    user_id = _as_int(thread_row.get("user_id"))
+
+    # osTicket thread entry types: M = message, R = response, N = note.
+    internal = entry_type == "N"
+    agent = entry_type in {"R", "N"} or staff_id != 0
+    sender = "Agent" if agent else ("Customer" if user_id != 0 else "System")
+
+    recipients = parse_recipients(_clean_text(thread_row.get("recipients")) or None)
+    from_address = format_address(
+        thread_row.get("poster"), thread_row.get("address")
+    ) or recipients.get("from", "")
+
+    article: dict[str, Any] = {
+        "subject": _clean_text(thread_row.get("title")) or f"osTicket thread {thread_id}",
+        "body": make_valid_body_string(thread_row.get("body")),
+        "type": "note" if internal else "email",
+        "internal": internal,
+        "content_type": (
+            "text/html" if _clean_text(thread_row.get("format")) == "html" else "text/plain"
+        ),
+        "sender": sender,
+        "attachments": get_attachments(cur, int(thread_id)),
+        "from": from_address,
+        "to": recipients.get("to", ""),
+        "cc": recipients.get("cc", ""),
     }
-    # recipients is a JSON encoded string of either dict[str,list[str]] or dict[str,dict[str,str]],
-    # I think depending on if the email addresses are also users in osticket?
-    # Here we just ignore any dict keys (osticket user ids) and just take the values (email addresses)
-    if thread_row["recipients"]:
-        rec = json.loads(thread_row["recipients"])
-        for key, value in rec.items():
-            emails[key] = ", ".join(
-                value.values() if isinstance(value, dict) else value
-            )
-    return {
-        "ticket_id": zammad_ticket_id,
-        "subject": thread_row["title"],
-        "body": make_valid_body_string(thread_row["body"]),
-        "type": "email",
-        "internal": False,
-        "content_type": "text/html" if thread_row["format"] == "html" else "text/plain",
-        "sender": "Agent" if thread_row["user_id"] == 0 else "Customer",
-        "created_at": f"{thread_row['created']}",
-        "attachments": get_attachments(cur, thread_id),
-        "from": emails["from"],
-        "to": emails["to"],
-        "cc": emails["cc"],
+    if zammad_ticket_id is not None:
+        article["ticket_id"] = zammad_ticket_id
+    created_at = _timestamp(thread_row.get("created"))
+    if created_at:
+        article["created_at"] = created_at
+    return article
+
+
+def _ticket_payload(
+    cur: MySQLCursorAbstract,
+    ticket_id: int,
+    ticket_row: pd.Series,
+    threads: pd.DataFrame,
+    config: Config,
+) -> dict[str, Any]:
+    address = _clean_text(ticket_row.get("address"))
+    if not address:
+        raise ValueError(f"Ticket {ticket_id} has no customer email address")
+    number = _clean_text(ticket_row.get("number"))
+    title = _clean_text(ticket_row.get("subject")) or f"osTicket #{number or ticket_id}"
+    ticket: dict[str, Any] = {
+        "title": title,
+        "group": config.zammad_group,
+        "state": map_state(_clean_text(ticket_row.get("state")), config.state_map),
+        "customer_id": f"guess:{address}",
+        "article": _article_from_thread(
+            cur, None, int(threads.index[0]), threads.iloc[0]
+        ),
     }
+    if number:
+        ticket["number"] = number
+    created_at = _timestamp(ticket_row.get("created"))
+    if created_at:
+        ticket["created_at"] = created_at
+    return ticket
+
+
+def _validate_ticket(ticket: dict[str, Any]) -> None:
+    for key in ("title", "group", "state", "customer_id", "article"):
+        if not ticket.get(key):
+            raise ValueError(f"Ticket payload is missing {key!r}")
+    article = ticket["article"]
+    for key in ("subject", "body", "type", "sender"):
+        if not article.get(key):
+            raise ValueError(f"Article payload is missing {key!r}")
 
 
 def _create_ticket(
+    client: ZammadAPI | None,
     cur: MySQLCursorAbstract,
     ticket_id: int,
     ticket_row: pd.Series,
     threads: pd.DataFrame,
     dry_run: bool,
-):
-    """
-    Create a Zammad ticket from an osticket ticket, its threads and any of their attachments
-    """
-    with no_ssl_verification():
-        client = ZammadAPI(
-            url="https://ssc-support.iwr.uni-heidelberg.de/api/v1/",
-            username="liam.keegan@iwr.uni-heidelberg.de",
-            http_token=os.environ.get("ZAMMAD_TOKEN"),
+    state: MigrationState,
+    config: Config,
+) -> None:
+    """Create one Zammad ticket and its articles, resuming if recorded."""
+    threads = threads.sort_index()
+    existing = state.get(ticket_id)
+    if existing:
+        zammad_ticket_id = int(existing["zammad_ticket_id"])
+        threads_done = int(existing["threads_done"])
+        logging.info(
+            "Resuming osTicket %s at Zammad ticket %s (%d/%d threads)",
+            ticket_id,
+            zammad_ticket_id,
+            threads_done,
+            len(threads),
         )
-        ticket = {
-            "title": ticket_row["subject"],
-            "group": "SSC Lead",
-            "state": ticket_row["state"],
-            "number": f"{ticket_row['number']}",
-            "customer_id": f"guess:{ticket_row['address']}",
-            "created_at": f"{ticket_row['created']}",
-            "article": _article_from_thread(
-                cur, ticket_id, threads.index[0], threads.iloc[0]
-            ),
-        }
-        logging.debug(f"Creating ticket:\n{pformat(ticket)}")
-        if not dry_run:
-            res = client.ticket.create(ticket)
-            logging.debug(f"Created ticket:\n{pformat(res)}")
-        else:
-            res = {"id": 1}
-        # for each subsequent thread in this ticket, create an article
-        zammad_ticket_id = res["id"]
-        for thread_id, thread_row in threads.iloc[1:].iterrows():
-            logging.debug(
-                f"Creating article for zammad ticket {zammad_ticket_id} from osticket thread {thread_id}"
+    else:
+        ticket = _ticket_payload(cur, ticket_id, ticket_row, threads, config)
+        _validate_ticket(ticket)
+        logging.debug("Creating ticket:\n%s", json.dumps(ticket, indent=2, default=str))
+        if dry_run:
+            logging.info(
+                "Dry run: would create ticket for osTicket %s and %d article(s)",
+                ticket_id,
+                len(threads),
             )
-            article = _article_from_thread(cur, zammad_ticket_id, thread_id, thread_row)
-            logging.debug(f"Creating article:\n{pformat(article)}")
-            if not dry_run:
-                res = client.ticket_article.create(article)
-                logging.debug(f"Created article:\n {pformat(res)}")
+            zammad_ticket_id = 0
+            threads_done = 1
+        else:
+            if client is None:
+                raise RuntimeError("Zammad client is required outside dry run")
+            result = client.ticket.create(ticket)
+            zammad_ticket_id = int(result["id"])
+            threads_done = 1
+            state.record(ticket_id, zammad_ticket_id, threads_done)
 
-
-def _delete_all_existing_tickets(dry_run: bool):
-    """
-    DANGER!! Deletes all existing tickets in Zammad.
-    """
-    logging.warning("Deleting all existing Zammad tickets")
-    if dry_run:
-        return
-    with no_ssl_verification():
-        client = ZammadAPI(
-            url="https://ssc-support.iwr.uni-heidelberg.de/api/v1/",
-            username="liam.keegan@iwr.uni-heidelberg.de",
-            http_token=os.environ.get("ZAMMAD_TOKEN"),
+    if threads_done > len(threads):
+        logging.warning(
+            "State for osTicket %s has %d threads done, but only %d exist; skipping",
+            ticket_id,
+            threads_done,
+            len(threads),
         )
-        page = client.ticket.all()
-        while page:
-            for ticket in page:
-                logging.warning(f"  - deleting ticket {ticket['id']}")
-                client.ticket.destroy(ticket["id"])
-            page = client.ticket.all()
+        return
 
-
-def migrate_tickets(delete_all_existing_tickets: bool, dry_run: bool):
-    """
-    Migrate all osticket tickets to Zammad
-    """
-    # connect to osticket mysql database
-    cnx = mysql.connector.connect(
-        user="liam", password=os.environ.get("OSTICKET_PASSWORD"), database="osticket"
-    )
-    cur = cnx.cursor(buffered=True)
-
-    # delete all existing tickets in zammad
-    if delete_all_existing_tickets:
-        _delete_all_existing_tickets(dry_run)
-
-    # get osticket tickets and threads
-    df_tickets = get_tickets(cur)
-    df_threads = get_threads(cur)
-
-    # migrate each ticket
-    pbar = tqdm(df_tickets.iterrows(), total=len(df_tickets))
-    for ticket_id, ticket_row in pbar:
-        logging.info(f"Migrating osticket {ticket_id} (#{ticket_row['number']})")
-        pbar.set_description(f"#{ticket_row['number']}")
-        # get all threads for this ticket
-        threads = df_threads.loc[df_threads["ticket_id"] == ticket_id]
-        if len(threads) == 0:
-            logging.warning(f"Ticket {ticket_id} has no threads - ignoring")
+    for thread_id, thread_row in threads.iloc[threads_done:].iterrows():
+        logging.debug(
+            "Creating article for Zammad ticket %s from osTicket thread %s",
+            zammad_ticket_id,
+            thread_id,
+        )
+        article = _article_from_thread(
+            cur, zammad_ticket_id, int(thread_id), thread_row
+        )
+        logging.debug("Creating article:\n%s", json.dumps(article, indent=2, default=str))
+        if dry_run:
             continue
-        logging.info(f"  - found {len(threads)} thread(s) for this ticket")
-        _create_ticket(cur, ticket_id, ticket_row, threads, dry_run)
+        if client is None:
+            raise RuntimeError("Zammad client is required outside dry run")
+        client.ticket_article.create(article)
+        threads_done += 1
+        state.record(ticket_id, zammad_ticket_id, threads_done)
+
+
+def _delete_all_existing_tickets(client: ZammadAPI | None, dry_run: bool) -> None:
+    """Delete every ticket in Zammad, with a no-progress guard."""
+    if dry_run:
+        logging.warning("Dry run: would delete all existing Zammad tickets")
+        return
+    logging.warning("Deleting all existing Zammad tickets")
+    if client is None:
+        raise RuntimeError("Zammad client is required outside dry run")
+    deleted = 0
+    while True:
+        page = client.ticket.all()
+        if not page:
+            break
+        ids = [int(ticket["id"]) for ticket in page if "id" in ticket]
+        if not ids:
+            break
+        progress = 0
+        for ticket_id in ids:
+            try:
+                client.ticket.destroy(ticket_id)
+            except Exception:
+                logging.exception("Could not delete Zammad ticket %s", ticket_id)
+            else:
+                progress += 1
+                deleted += 1
+        if progress == 0:
+            raise RuntimeError(
+                "Deleted no tickets in this pass; aborting to avoid an infinite loop"
+            )
+    logging.warning("Deleted %d Zammad ticket(s)", deleted)
+
+
+def migrate_tickets(
+    config: Config, delete_all_existing_tickets: bool, dry_run: bool
+) -> int:
+    """Migrate all osTicket tickets to Zammad. Return a process exit code."""
+    state = MigrationState(config.state_file, dry_run)
+    client = None if dry_run else _create_client(config)
+    failures: list[int] = []
+    cnx = mysql.connector.connect(
+        host=config.mysql_host,
+        port=config.mysql_port,
+        user=config.mysql_user,
+        password=config.mysql_password,
+        database=config.mysql_database,
+    )
+    try:
+        cur = cnx.cursor(buffered=True)
+        try:
+            if delete_all_existing_tickets:
+                state.clear()
+                _delete_all_existing_tickets(client, dry_run)
+
+            df_tickets = get_tickets(cur)
+            df_threads = get_threads(cur, config.system_email)
+
+            pbar = tqdm(df_tickets.iterrows(), total=len(df_tickets))
+            for ticket_id, ticket_row in pbar:
+                ticket_id = int(ticket_id)
+                logging.info(
+                    "Migrating osTicket %s (#%s)",
+                    ticket_id,
+                    ticket_row.get("number"),
+                )
+                pbar.set_description(f"#{ticket_row.get('number')}")
+                threads = df_threads.loc[df_threads["ticket_id"] == ticket_id]
+                if len(threads) == 0:
+                    logging.warning("Ticket %s has no threads - ignoring", ticket_id)
+                    continue
+                logging.info(
+                    "  - found %d thread(s) for this ticket", len(threads)
+                )
+                try:
+                    _create_ticket(
+                        client,
+                        cur,
+                        ticket_id,
+                        ticket_row,
+                        threads,
+                        dry_run,
+                        state,
+                        config,
+                    )
+                except Exception:
+                    logging.exception("Failed to migrate osTicket ticket %s", ticket_id)
+                    failures.append(ticket_id)
+        finally:
+            cur.close()
+    finally:
+        cnx.close()
+
+    if failures:
+        logging.error("%d ticket(s) failed: %s", len(failures), failures)
+        return 1
+    return 0

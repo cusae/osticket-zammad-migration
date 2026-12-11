@@ -1,23 +1,90 @@
 # osticket-zammad-migration
 
-This script exports all tickets from osticket and re-creates them in Zammad.
+This script exports tickets from osTicket and recreates them in Zammad.
 
-This script needs to run on `ssc-ticket` (where the osticket mysql database is running) with these env vars set:
+It keeps osTicket thread semantics: customer messages and agent responses become
+email articles, and internal notes stay internal. Attachments are read from the
+database storage backend.
 
-- `OSTICKET_PASSWORD` set to the mysql password for database user `liam`
-- `ZAMMAD_TOKEN` set to a HTTP access token for zammad user `liam.keegan@iwr.uni-heidelberg.de`
-
-To run:
-
-- `pip install .`
-- `osticket-zammad-migration`
+## Install
 
 ```bash
-(migration) liam@ssc-ticket:~$ osticket-zammad-migration
-Delete all existing Zammad tickets? [y/N]: y
-Dry run without making any changes? [Y/n]: n
-Do you want to continue? [Y/n]: y
-#243974:  58%|███████████████████████████████▍                      | 1416/2430 [10:55<05:42,  2.96it/s]
+pip install .
 ```
 
-Logs are written to `osticket-zammad-migration.log`.
+For development:
+
+```bash
+pip install -e '.[dev]'
+```
+
+## Configuration
+
+The script reads its settings from the environment.
+
+| Variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `ZAMMAD_URL` | yes | | Zammad API URL, for example `https://zammad.example.com/api/v1/` |
+| `ZAMMAD_USERNAME` | yes | | Zammad user that owns the HTTP token |
+| `ZAMMAD_TOKEN` | yes | | Zammad HTTP access token |
+| `ZAMMAD_GROUP` | no | `Users` | Target Zammad group |
+| `OSTICKET_DB_HOST` | no | `localhost` | MySQL host |
+| `OSTICKET_DB_PORT` | no | `3306` | MySQL port |
+| `OSTICKET_DB_NAME` | no | `osticket` | MySQL database |
+| `OSTICKET_DB_USER` | yes | | MySQL user |
+| `OSTICKET_PASSWORD` | yes | | MySQL password |
+| `OSTICKET_SYSTEM_EMAIL` | no | `osTicket <noreply@localhost>` | Sender for system entries |
+| `MIGRATION_STATE_FILE` | no | `osticket-zammad-migration-state.json` | Resume state |
+| `ZAMMAD_STATE_MAP` | no | see below | JSON object that overrides the osTicket to Zammad state map |
+
+Default state map:
+
+```json
+{
+  "open": "open",
+  "assigned": "open",
+  "overdue": "open",
+  "closed": "closed",
+  "resolved": "closed",
+  "archived": "closed",
+  "deleted": "closed"
+}
+```
+
+An unknown osTicket state falls back to `open` and writes a warning to the log.
+
+## Run
+
+```bash
+osticket-zammad-migration
+```
+
+The prompts are:
+
+- Delete all existing Zammad tickets? Default no.
+- Log only without API calls (dry run)? Default yes.
+- Continue? Default no.
+
+A dry run builds and validates the payloads, writes them to the log, and makes
+no API calls. It cannot detect errors that only Zammad raises, such as an unknown
+group or state name.
+
+## Resume
+
+Progress is written to the state file after every successful API call. If a run
+fails, fix the cause and run again: completed tickets are skipped, and partially
+migrated tickets continue from the next article. Delete the state file to start
+from scratch. Selecting "Delete all existing Zammad tickets" clears it.
+
+## TLS
+
+The script uses normal TLS certificate verification. If your Zammad uses a
+private CA, point `REQUESTS_CA_BUNDLE` at the CA file instead of disabling
+verification.
+
+## Tests
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -v
+mypy src
+```
