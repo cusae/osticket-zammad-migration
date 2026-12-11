@@ -43,9 +43,7 @@ class MigrationState:
     def get(self, ticket_id: int) -> dict[str, int] | None:
         return self.tickets.get(str(ticket_id))
 
-    def record(
-        self, ticket_id: int, zammad_ticket_id: int, threads_done: int
-    ) -> None:
+    def record(self, ticket_id: int, zammad_ticket_id: int, threads_done: int) -> None:
         if self.dry_run:
             return
         self.tickets[str(ticket_id)] = {
@@ -122,12 +120,15 @@ def _article_from_thread(
     ) or recipients.get("from", "")
 
     article: dict[str, Any] = {
-        "subject": _clean_text(thread_row.get("title")) or f"osTicket thread {thread_id}",
+        "subject": _clean_text(thread_row.get("title"))
+        or f"osTicket thread {thread_id}",
         "body": make_valid_body_string(thread_row.get("body")),
         "type": "note" if internal else "email",
         "internal": internal,
         "content_type": (
-            "text/html" if _clean_text(thread_row.get("format")) == "html" else "text/plain"
+            "text/html"
+            if _clean_text(thread_row.get("format")) == "html"
+            else "text/plain"
         ),
         "sender": sender,
         "attachments": get_attachments(cur, int(thread_id)),
@@ -243,7 +244,9 @@ def _create_ticket(
         article = _article_from_thread(
             cur, None if dry_run else zammad_ticket_id, int(thread_id), thread_row
         )
-        logging.debug("Creating article:\n%s", json.dumps(article, indent=2, default=str))
+        logging.debug(
+            "Creating article:\n%s", json.dumps(article, indent=2, default=str)
+        )
         if dry_run:
             continue
         if client is None:
@@ -322,9 +325,7 @@ def migrate_tickets(
                 if len(threads) == 0:
                     logging.warning("Ticket %s has no threads - ignoring", ticket_id)
                     continue
-                logging.info(
-                    "  - found %d thread(s) for this ticket", len(threads)
-                )
+                logging.info("  - found %d thread(s) for this ticket", len(threads))
                 try:
                     _create_ticket(
                         client,

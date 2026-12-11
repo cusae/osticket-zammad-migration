@@ -53,9 +53,7 @@ def get_user_emails(cur: MySQLCursorAbstract) -> pd.DataFrame:
     df = select_to_df(cur, "ost_user_email", ["id", "user_id", "address"])
     duplicated = df[df["user_id"].duplicated(keep=False)]
     if not duplicated.empty:
-        users = sorted(
-            {int(user_id) for user_id in duplicated["user_id"].dropna()}
-        )
+        users = sorted({int(user_id) for user_id in duplicated["user_id"].dropna()})
         logging.warning(
             "Multiple email addresses for user id(s) %s; using the lowest id",
             users,
@@ -155,9 +153,7 @@ def get_threads(cur: MySQLCursorAbstract, system_email: str) -> pd.DataFrame:
     return df
 
 
-def get_attachments(
-    cur: MySQLCursorAbstract, thread_id: int
-) -> list[dict[str, str]]:
+def get_attachments(cur: MySQLCursorAbstract, thread_id: int) -> list[dict[str, str]]:
     """
     Return the attachments for this thread, with filename, mimetype and
     base64-encoded binary data for each.
