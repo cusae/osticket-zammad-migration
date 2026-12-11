@@ -1,13 +1,24 @@
 {
   "title": "osticket-zammad-migration",
+  "value_column": 180,
   "sessions": [
     {
       "command": "osticket-zammad-migration",
       "outputs": [
         {
-          "label": "",
-          "value": "Migrating osTicket 42 (#12345)",
+          "label": "Migrating",
+          "value": "osTicket 42 (#12345)",
           "color": "#39ff14"
+        },
+        {
+          "label": "Created",
+          "value": "Zammad ticket 815",
+          "color": "#4d6bff"
+        },
+        {
+          "label": "Done",
+          "value": "3 tickets, 0 failures",
+          "color": "#eebb05"
         }
       ]
     }

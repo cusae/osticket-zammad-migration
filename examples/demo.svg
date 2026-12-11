@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="166" viewBox="0 0 720 166" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="222" viewBox="0 0 720 222" role="img" aria-labelledby="title desc">
 <title id="title">Terminal session</title>
 <desc id="desc">A terminal types a command, prints the result, then types another command.</desc>
 <defs>
-<clipPath id="typing-0"><rect x="46" y="58" width="0" height="22"><animate attributeName="width" values="0;0;225.0;225.0" keyTimes="0;0.0394;0.1944;1" dur="8.8755s" repeatCount="indefinite"/></rect></clipPath>
+<clipPath id="typing-0"><rect x="46" y="58" width="0" height="22"><animate attributeName="width" values="0;0;225.0;225.0" keyTimes="0;0.0366;0.1801;1" dur="9.5755s" repeatCount="indefinite"/></rect></clipPath>
 </defs>
-<rect width="720" height="166" rx="12" fill="#0d1117"/>
+<rect width="720" height="222" rx="12" fill="#0d1117"/>
 <rect width="720" height="40" rx="12" fill="#161b22"/>
 <rect y="28" width="720" height="12" fill="#161b22"/>
 <circle cx="24" cy="20" r="6" fill="#ff5f56"/>
@@ -16,10 +16,18 @@
 <g clip-path="url(#typing-0)">
 <text x="46" y="72" fill="#c9d1d9">osticket-zammad-migration</text>
 </g>
-<rect x="46" y="59" width="8" height="19" fill="#c9d1d9" opacity="0"><animate attributeName="opacity" values="0;1;1" keyTimes="0;0.0056;1" dur="8.8755s" repeatCount="indefinite" calcMode="discrete"/><animate attributeName="x" values="46;46;271.0;271.0" keyTimes="0;0.0394;0.1944;1" dur="8.8755s" repeatCount="indefinite"/></rect>
-<g opacity="0"><animate attributeName="opacity" values="0;1" keyTimes="0;0.2113" dur="8.8755s" repeatCount="indefinite" calcMode="discrete"/>
-<text x="28" y="100" fill="#8b949e"></text>
-<text x="112" y="100" fill="#39ff14">Migrating osTicket 42 (#12345)</text>
+<rect x="46" y="59" width="8" height="19" fill="#c9d1d9" opacity="0"><animate attributeName="opacity" values="0;1;1" keyTimes="0;0.0052;1" dur="9.5755s" repeatCount="indefinite" calcMode="discrete"/><animate attributeName="x" values="46;46;271.0;271.0" keyTimes="0;0.0366;0.1801;1" dur="9.5755s" repeatCount="indefinite"/></rect>
+<g opacity="0"><animate attributeName="opacity" values="0;1" keyTimes="0;0.1959" dur="9.5755s" repeatCount="indefinite" calcMode="discrete"/>
+<text x="28" y="100" fill="#8b949e">Migrating</text>
+<text x="180" y="100" fill="#39ff14">osTicket 42 (#12345)</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" values="0;1" keyTimes="0;0.2167" dur="9.5755s" repeatCount="indefinite" calcMode="discrete"/>
+<text x="28" y="128" fill="#8b949e">Created</text>
+<text x="180" y="128" fill="#4d6bff">Zammad ticket 815</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" values="0;1" keyTimes="0;0.2167" dur="9.5755s" repeatCount="indefinite" calcMode="discrete"/>
+<text x="28" y="156" fill="#8b949e">Done</text>
+<text x="180" y="156" fill="#eebb05">3 tickets, 0 failures</text>
 </g>
 </g>
 </svg>
