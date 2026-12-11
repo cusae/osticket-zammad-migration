@@ -4,6 +4,7 @@ import base64
 import logging
 import re
 from collections import defaultdict
+from typing import Any, cast
 
 import pandas as pd
 from mysql.connector.abstracts import MySQLCursorAbstract
@@ -28,7 +29,10 @@ def select_to_df(
     selected = ", ".join(_identifier(column) for column in columns)
     query = f"SELECT {selected} FROM {_identifier(table)}"
     cur.execute(query)
-    df = pd.DataFrame(cur.fetchall(), columns=[i[0] for i in cur.description])
+    description = cur.description
+    if description is None:
+        raise RuntimeError(f"Query returned no column description: {query}")
+    df = pd.DataFrame(cur.fetchall(), columns=[i[0] for i in description])
     df.set_index(columns[0], inplace=True)
     return df
 
@@ -168,7 +172,7 @@ def get_attachments(cur: MySQLCursorAbstract, thread_id: int) -> list[dict[str, 
         """,
         (thread_id,),
     )
-    file_rows = cur.fetchall()
+    file_rows = cast(list[tuple[Any, Any, Any, Any]], cur.fetchall())
     if not file_rows:
         return []
 
@@ -184,7 +188,8 @@ def get_attachments(cur: MySQLCursorAbstract, thread_id: int) -> list[dict[str, 
         tuple(file_ids),
     )
     chunks: dict[int, list[bytes]] = defaultdict(list)
-    for file_id, filedata in cur.fetchall():
+    chunk_rows = cast(list[tuple[Any, Any]], cur.fetchall())
+    for file_id, filedata in chunk_rows:
         chunks[int(file_id)].append(bytes(filedata))
 
     attachments: list[dict[str, str]] = []
