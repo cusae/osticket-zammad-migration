@@ -48,16 +48,21 @@ def get_user_emails(cur: MySQLCursorAbstract) -> pd.DataFrame:
     Return one email address per osTicket user.
 
     ``ost_user_email.user_id`` is not unique, so keep the lowest id per user.
+    The result is indexed by ``user_id`` so joins on ``user_id`` match.
     """
     df = select_to_df(cur, "ost_user_email", ["id", "user_id", "address"])
     duplicated = df[df["user_id"].duplicated(keep=False)]
     if not duplicated.empty:
-        users = sorted({int(user_id) for user_id in duplicated["user_id"]})
+        users = sorted(
+            {int(user_id) for user_id in duplicated["user_id"].dropna()}
+        )
         logging.warning(
             "Multiple email addresses for user id(s) %s; using the lowest id",
             users,
         )
-    return df.sort_index().drop_duplicates("user_id", keep="first")
+    df = df.sort_index().drop_duplicates("user_id", keep="first")
+    df = df.set_index("user_id")
+    return df[["address"]]
 
 
 def get_tickets(cur: MySQLCursorAbstract) -> pd.DataFrame:

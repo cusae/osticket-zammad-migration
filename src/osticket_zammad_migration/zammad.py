@@ -33,6 +33,8 @@ class MigrationState:
             data = json.loads(self.path.read_text())
         except (OSError, json.JSONDecodeError) as error:
             raise RuntimeError(f"Cannot read migration state {self.path}") from error
+        if not isinstance(data, dict):
+            raise RuntimeError(f"Invalid migration state in {self.path}")
         tickets = data.get("tickets", {})
         if not isinstance(tickets, dict):
             raise RuntimeError(f"Invalid migration state in {self.path}")
@@ -239,7 +241,7 @@ def _create_ticket(
             thread_id,
         )
         article = _article_from_thread(
-            cur, zammad_ticket_id, int(thread_id), thread_row
+            cur, None if dry_run else zammad_ticket_id, int(thread_id), thread_row
         )
         logging.debug("Creating article:\n%s", json.dumps(article, indent=2, default=str))
         if dry_run:
