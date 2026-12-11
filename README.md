@@ -8,19 +8,7 @@ database storage backend.
 
 ## Example
 
-```console
-$ export ZAMMAD_URL="https://zammad.example.com/api/v1/"
-$ export ZAMMAD_USERNAME="agent@example.com"
-$ export ZAMMAD_TOKEN="..."
-$ export OSTICKET_DB_USER="osticket"
-$ export OSTICKET_PASSWORD="..."
-$ osticket-zammad-migration
-Delete all existing Zammad tickets? [y/N]: n
-Log only without API calls (dry run)? [Y/n]: y
-Do you want to continue? [y/N]: y
-2026-01-15 10:00:00 :: INFO :: Migrating osTicket 42 (#12345)
-#12345: 100%|██████████████████████████████████| 3/3 [00:01<00:00,  2.10it/s]
-```
+[![Demo of osticket-zammad-migration](examples/demo.svg)](examples/demo.svg)
 
 ## Install
 

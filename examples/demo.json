@@ -1,0 +1,15 @@
+{
+  "title": "osticket-zammad-migration",
+  "sessions": [
+    {
+      "command": "osticket-zammad-migration",
+      "outputs": [
+        {
+          "label": "Migrating osTicket 42",
+          "value": "(#12345)",
+          "color": "#39ff14"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="166" viewBox="0 0 720 166" role="img" aria-labelledby="title desc">
+<title id="title">Terminal session</title>
+<desc id="desc">A terminal types a command, prints the result, then types another command.</desc>
+<defs>
+<clipPath id="typing-0"><rect x="46" y="58" width="0" height="22"><animate attributeName="width" values="0;0;225.0;225.0" keyTimes="0;0.0394;0.1944;1" dur="8.8755s" repeatCount="indefinite"/></rect></clipPath>
+</defs>
+<rect width="720" height="166" rx="12" fill="#0d1117"/>
+<rect width="720" height="40" rx="12" fill="#161b22"/>
+<rect y="28" width="720" height="12" fill="#161b22"/>
+<circle cx="24" cy="20" r="6" fill="#ff5f56"/>
+<circle cx="44" cy="20" r="6" fill="#ffbd2e"/>
+<circle cx="64" cy="20" r="6" fill="#27c93f"/>
+<text x="360.0" y="25" fill="#8b949e" text-anchor="middle" font-size="12">osticket-zammad-migration</text>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">
+<text x="28" y="72" fill="#3fb950">$</text>
+<g clip-path="url(#typing-0)">
+<text x="46" y="72" fill="#c9d1d9">osticket-zammad-migration</text>
+</g>
+<rect x="46" y="59" width="8" height="19" fill="#c9d1d9" opacity="0"><animate attributeName="opacity" values="0;1;1" keyTimes="0;0.0056;1" dur="8.8755s" repeatCount="indefinite" calcMode="discrete"/><animate attributeName="x" values="46;46;271.0;271.0" keyTimes="0;0.0394;0.1944;1" dur="8.8755s" repeatCount="indefinite"/></rect>
+<g opacity="0"><animate attributeName="opacity" values="0;1" keyTimes="0;0.2113" dur="8.8755s" repeatCount="indefinite" calcMode="discrete"/>
+<text x="28" y="100" fill="#8b949e">Migrating osTicket 42</text>
+<text x="112" y="100" fill="#39ff14">(#12345)</text>
+</g>
+</g>
+</svg>
