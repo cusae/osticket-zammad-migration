@@ -18,8 +18,8 @@
 </g>
 <rect x="46" y="59" width="8" height="19" fill="#c9d1d9" opacity="0"><animate attributeName="opacity" values="0;1;1" keyTimes="0;0.0056;1" dur="8.8755s" repeatCount="indefinite" calcMode="discrete"/><animate attributeName="x" values="46;46;271.0;271.0" keyTimes="0;0.0394;0.1944;1" dur="8.8755s" repeatCount="indefinite"/></rect>
 <g opacity="0"><animate attributeName="opacity" values="0;1" keyTimes="0;0.2113" dur="8.8755s" repeatCount="indefinite" calcMode="discrete"/>
-<text x="28" y="100" fill="#8b949e">Migrating osTicket 42</text>
-<text x="112" y="100" fill="#39ff14">(#12345)</text>
+<text x="28" y="100" fill="#8b949e"></text>
+<text x="112" y="100" fill="#39ff14">Migrating osTicket 42 (#12345)</text>
 </g>
 </g>
 </svg>

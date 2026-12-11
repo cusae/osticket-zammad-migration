@@ -5,8 +5,8 @@
       "command": "osticket-zammad-migration",
       "outputs": [
         {
-          "label": "Migrating osTicket 42",
-          "value": "(#12345)",
+          "label": "",
+          "value": "Migrating osTicket 42 (#12345)",
           "color": "#39ff14"
         }
       ]
