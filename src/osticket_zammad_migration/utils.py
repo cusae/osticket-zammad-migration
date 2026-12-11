@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
+from collections.abc import Mapping
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_STATE_MAP: dict[str, str] = {
     "open": "open",
@@ -61,10 +64,10 @@ def parse_recipients(raw: str | None) -> dict[str, str]:
     try:
         data = json.loads(raw)
     except (TypeError, json.JSONDecodeError):
-        logging.warning("Could not parse recipients JSON: %r", raw)
+        logger.warning("Could not parse recipients JSON: %r", raw)
         return {}
     if not isinstance(data, Mapping):
-        logging.warning("Recipients JSON is not an object: %r", raw)
+        logger.warning("Recipients JSON is not an object: %r", raw)
         return {}
     result: dict[str, str] = {}
     for key, value in data.items():
@@ -84,7 +87,7 @@ def map_state(state: str | None, state_map: Mapping[str, str] | None = None) -> 
     key = str(state or "").strip().lower()
     if key in mapping:
         return mapping[key]
-    logging.warning("Unknown osTicket state %r; using Zammad state 'open'", state)
+    logger.warning("Unknown osTicket state %r; using Zammad state 'open'", state)
     return "open"
 
 

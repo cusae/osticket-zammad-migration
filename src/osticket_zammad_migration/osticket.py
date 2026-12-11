@@ -4,10 +4,13 @@ import base64
 import logging
 import re
 from collections import defaultdict
-from typing import Any, cast
+from typing import Any
+from typing import cast
 
 import pandas as pd
 from mysql.connector.abstracts import MySQLCursorAbstract
+
+logger = logging.getLogger(__name__)
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -58,7 +61,7 @@ def get_user_emails(cur: MySQLCursorAbstract) -> pd.DataFrame:
     duplicated = df[df["user_id"].duplicated(keep=False)]
     if not duplicated.empty:
         users = sorted({int(user_id) for user_id in duplicated["user_id"].dropna()})
-        logging.warning(
+        logger.warning(
             "Multiple email addresses for user id(s) %s; using the lowest id",
             users,
         )
@@ -197,7 +200,7 @@ def get_attachments(cur: MySQLCursorAbstract, thread_id: int) -> list[dict[str, 
         file_id = int(file_id)
         filename = filename or f"attachment-{file_id}"
         if backend != "D":
-            logging.warning(
+            logger.warning(
                 "Skipping attachment %s (file %s): storage backend %r is not database",
                 filename,
                 file_id,
@@ -206,7 +209,7 @@ def get_attachments(cur: MySQLCursorAbstract, thread_id: int) -> list[dict[str, 
             continue
         data = b"".join(chunks.get(file_id, []))
         if not data:
-            logging.warning(
+            logger.warning(
                 "Skipping attachment %s (file %s): no data in ost_file_chunk",
                 filename,
                 file_id,

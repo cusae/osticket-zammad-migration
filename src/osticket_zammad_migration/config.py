@@ -25,7 +25,7 @@ def _state_map() -> dict[str, str]:
     except json.JSONDecodeError as error:
         raise RuntimeError("ZAMMAD_STATE_MAP must be valid JSON") from error
     if not isinstance(overrides, dict):
-        raise RuntimeError("ZAMMAD_STATE_MAP must be a JSON object")
+        raise TypeError("ZAMMAD_STATE_MAP must be a JSON object")
     mapping.update({str(key).lower(): str(value) for key, value in overrides.items()})
     return mapping
 
@@ -46,7 +46,7 @@ class Config:
     state_map: dict[str, str]
 
     @classmethod
-    def from_env(cls) -> "Config":
+    def from_env(cls) -> Config:
         try:
             mysql_port = int(os.environ.get("OSTICKET_DB_PORT", "3306"))
         except ValueError as error:

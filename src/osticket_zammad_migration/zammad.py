@@ -12,8 +12,15 @@ from tqdm import tqdm
 from zammad_py import ZammadAPI
 
 from .config import Config
-from .osticket import get_attachments, get_threads, get_tickets
-from .utils import format_address, make_valid_body_string, map_state, parse_recipients
+from .osticket import get_attachments
+from .osticket import get_threads
+from .osticket import get_tickets
+from .utils import format_address
+from .utils import make_valid_body_string
+from .utils import map_state
+from .utils import parse_recipients
+
+logger = logging.getLogger(__name__)
 
 
 class MigrationState:
@@ -34,10 +41,10 @@ class MigrationState:
         except (OSError, json.JSONDecodeError) as error:
             raise RuntimeError(f"Cannot read migration state {self.path}") from error
         if not isinstance(data, dict):
-            raise RuntimeError(f"Invalid migration state in {self.path}")
+            raise TypeError(f"Invalid migration state in {self.path}")
         tickets = data.get("tickets", {})
         if not isinstance(tickets, dict):
-            raise RuntimeError(f"Invalid migration state in {self.path}")
+            raise TypeError(f"Invalid migration state in {self.path}")
         self.tickets = tickets
 
     def get(self, ticket_id: int) -> dict[str, int] | None:
@@ -199,7 +206,7 @@ def _create_ticket(
     if existing:
         zammad_ticket_id = int(existing["zammad_ticket_id"])
         threads_done = int(existing["threads_done"])
-        logging.info(
+        logger.info(
             "Resuming osTicket %s at Zammad ticket %s (%d/%d threads)",
             ticket_id,
             zammad_ticket_id,
@@ -209,9 +216,9 @@ def _create_ticket(
     else:
         ticket = _ticket_payload(cur, ticket_id, ticket_row, threads, config)
         _validate_ticket(ticket)
-        logging.debug("Creating ticket:\n%s", json.dumps(ticket, indent=2, default=str))
+        logger.debug("Creating ticket:\n%s", json.dumps(ticket, indent=2, default=str))
         if dry_run:
-            logging.info(
+            logger.info(
                 "Dry run: would create ticket for osTicket %s and %d article(s)",
                 ticket_id,
                 len(threads),
@@ -227,7 +234,7 @@ def _create_ticket(
             state.record(ticket_id, zammad_ticket_id, threads_done)
 
     if threads_done > len(threads):
-        logging.warning(
+        logger.warning(
             "State for osTicket %s has %d threads done, but only %d exist; skipping",
             ticket_id,
             threads_done,
@@ -236,7 +243,7 @@ def _create_ticket(
         return
 
     for thread_id, thread_row in threads.iloc[threads_done:].iterrows():
-        logging.debug(
+        logger.debug(
             "Creating article for Zammad ticket %s from osTicket thread %s",
             zammad_ticket_id,
             thread_id,
@@ -244,7 +251,7 @@ def _create_ticket(
         article = _article_from_thread(
             cur, None if dry_run else zammad_ticket_id, int(thread_id), thread_row
         )
-        logging.debug(
+        logger.debug(
             "Creating article:\n%s", json.dumps(article, indent=2, default=str)
         )
         if dry_run:
@@ -259,9 +266,9 @@ def _create_ticket(
 def _delete_all_existing_tickets(client: ZammadAPI | None, dry_run: bool) -> None:
     """Delete every ticket in Zammad, with a no-progress guard."""
     if dry_run:
-        logging.warning("Dry run: would delete all existing Zammad tickets")
+        logger.warning("Dry run: would delete all existing Zammad tickets")
         return
-    logging.warning("Deleting all existing Zammad tickets")
+    logger.warning("Deleting all existing Zammad tickets")
     if client is None:
         raise RuntimeError("Zammad client is required outside dry run")
     deleted = 0
@@ -277,7 +284,7 @@ def _delete_all_existing_tickets(client: ZammadAPI | None, dry_run: bool) -> Non
             try:
                 client.ticket.destroy(ticket_id)
             except Exception:
-                logging.exception("Could not delete Zammad ticket %s", ticket_id)
+                logger.exception("Could not delete Zammad ticket %s", ticket_id)
             else:
                 progress += 1
                 deleted += 1
@@ -285,7 +292,7 @@ def _delete_all_existing_tickets(client: ZammadAPI | None, dry_run: bool) -> Non
             raise RuntimeError(
                 "Deleted no tickets in this pass; aborting to avoid an infinite loop"
             )
-    logging.warning("Deleted %d Zammad ticket(s)", deleted)
+    logger.warning("Deleted %d Zammad ticket(s)", deleted)
 
 
 def migrate_tickets(
@@ -315,7 +322,7 @@ def migrate_tickets(
             pbar = tqdm(df_tickets.iterrows(), total=len(df_tickets))
             for ticket_id, ticket_row in pbar:
                 ticket_id = int(ticket_id)
-                logging.info(
+                logger.info(
                     "Migrating osTicket %s (#%s)",
                     ticket_id,
                     ticket_row.get("number"),
@@ -323,9 +330,9 @@ def migrate_tickets(
                 pbar.set_description(f"#{ticket_row.get('number')}")
                 threads = df_threads.loc[df_threads["ticket_id"] == ticket_id]
                 if len(threads) == 0:
-                    logging.warning("Ticket %s has no threads - ignoring", ticket_id)
+                    logger.warning("Ticket %s has no threads - ignoring", ticket_id)
                     continue
-                logging.info("  - found %d thread(s) for this ticket", len(threads))
+                logger.info("  - found %d thread(s) for this ticket", len(threads))
                 try:
                     _create_ticket(
                         client,
@@ -338,7 +345,7 @@ def migrate_tickets(
                         config,
                     )
                 except Exception:
-                    logging.exception("Failed to migrate osTicket ticket %s", ticket_id)
+                    logger.exception("Failed to migrate osTicket ticket %s", ticket_id)
                     failures.append(ticket_id)
         finally:
             cur.close()
@@ -346,6 +353,6 @@ def migrate_tickets(
         cnx.close()
 
     if failures:
-        logging.error("%d ticket(s) failed: %s", len(failures), failures)
+        logger.error("%d ticket(s) failed: %s", len(failures), failures)
         return 1
     return 0

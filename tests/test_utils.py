@@ -1,12 +1,10 @@
 import unittest
 
-from osticket_zammad_migration.utils import (
-    DEFAULT_STATE_MAP,
-    format_address,
-    make_valid_body_string,
-    map_state,
-    parse_recipients,
-)
+from osticket_zammad_migration.utils import DEFAULT_STATE_MAP
+from osticket_zammad_migration.utils import format_address
+from osticket_zammad_migration.utils import make_valid_body_string
+from osticket_zammad_migration.utils import map_state
+from osticket_zammad_migration.utils import parse_recipients
 
 
 class BodyTest(unittest.TestCase):

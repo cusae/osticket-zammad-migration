@@ -44,19 +44,27 @@ class ConfigTest(unittest.TestCase):
 
     def test_missing_required_variable(self):
         env = {key: value for key, value in BASE_ENV.items() if key != "ZAMMAD_TOKEN"}
-        with patch.dict(os.environ, env, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "ZAMMAD_TOKEN"):
-                Config.from_env()
+        with (
+            patch.dict(os.environ, env, clear=True),
+            self.assertRaisesRegex(RuntimeError, "ZAMMAD_TOKEN"),
+        ):
+            Config.from_env()
 
     def test_invalid_port(self):
-        with patch.dict(os.environ, {**BASE_ENV, "OSTICKET_DB_PORT": "x"}, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "OSTICKET_DB_PORT"):
-                Config.from_env()
+        env = {**BASE_ENV, "OSTICKET_DB_PORT": "x"}
+        with (
+            patch.dict(os.environ, env, clear=True),
+            self.assertRaisesRegex(RuntimeError, "OSTICKET_DB_PORT"),
+        ):
+            Config.from_env()
 
     def test_invalid_state_map(self):
-        with patch.dict(os.environ, {**BASE_ENV, "ZAMMAD_STATE_MAP": "[]"}, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "ZAMMAD_STATE_MAP"):
-                Config.from_env()
+        env = {**BASE_ENV, "ZAMMAD_STATE_MAP": "[]"}
+        with (
+            patch.dict(os.environ, env, clear=True),
+            self.assertRaisesRegex(TypeError, "ZAMMAD_STATE_MAP"),
+        ):
+            Config.from_env()
 
 
 if __name__ == "__main__":
